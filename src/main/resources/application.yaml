@@ -1,0 +1,22 @@
+server:
+  port: 8095
+  # Only this computer can connect directly. Twilio comes in through a tunnel or a web server.
+  address: 127.0.0.1
+
+scamcheck:
+  # The address Twilio uses, such as https://example.com. Empty means practice only.
+  public-url: ${PUBLIC_URL:}
+  twilio-account: ${TWILIO_ACCOUNT_SID:}
+  twilio-token: ${TWILIO_AUTH_TOKEN:}
+  # Texts are sent from this number.
+  twilio-number: ${TWILIO_NUMBER:}
+  calls-a-day: 100
+  family-contacts-a-day: 15
+  # Used to guess when the voice has finished speaking.
+  letters-a-second: 14
+  silence-seconds: 12
+  longest-call-minutes: 10
+  # Empty means the fixed rules work alone.
+  model-key: ${NEBIUS_API_KEY:}
+  model-url: https://api.tokenfactory.nebius.com/v1/chat/completions
+  model: ${NEBIUS_MODEL:}

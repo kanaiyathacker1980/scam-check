@@ -1,0 +1,6 @@
+target/
+.idea/
+*.iml
+.env
+.claude/
+.DS_Store
