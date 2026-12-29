@@ -26,23 +26,28 @@ public class Agent {
         "still (on|there)|on the other (line|phone)|on hold|(he's|she's|they're|is) (waiting|holding)");
     private static final Pattern DANGER = Pattern.compile(
         "\\b(he|she|they|someone|somebody|man|woman|people)( is|'s|'re| are| standing| waiting| knocking| banging| here| now)*"
-        + " (at|on|outside) (my|the) (door|doorstep|house)|threatened to (hurt|kill)|hurt me|in danger");
+        + " (at|on|outside) (my|the) (door|doorstep|house)|threaten(ed|ing) to (hurt|kill)|hurt me|\\b(he|she|they)('ll| will)\\b.{0,20}\\b(kill|beat|stab) (me|us|my)|in danger");
     private static final Pattern DESPAIR = Pattern.compile("kill myself|end my life|suicid|don't want to live");
     private static final Pattern IS_IT_SAFE = Pattern.compile(
         "\\b(is|was|are) (it|this|that|he|she|they|my \\w+)\\b.*\\b(safe|real|genuine|legit|okay|ok|true)\\b");
 
     private static final Pattern REPEAT = Pattern.compile(
-        "^\\W*$|^(pardon|what|eh|sorry|say again|hello)\\W*$|^(sorry\\W+)?((can|could|will|would) you (please )?(repeat|say)|what did you say|say that again"
+        "^\\W*$|^((pardon|what|eh|sorry|say again|hello)\\W*)+$"
+        + "|^(can you hear me|could you hear me|(are you|is anyone|is anybody) (still )?there|i don't understand|what do you mean)\\W*$"
+        + "|^(sorry\\W+)?((can|could|will|would) you (please )?(repeat|say)|what did you say|say that again"
         + "|i didn't (catch|hear))\\b");
     private static final Pattern GOING = Pattern.compile("^((ok|okay|thanks|thank you)\\W+)*(goodbye|bye)\\b|\\bi (have|need|'ve got) to go\\b(?! to\\b)");
     private static final Pattern WANTS_PERSON = Pattern.compile("(speak|talk) (to|with) (a|an|some)\\s?(real |actual )?(person|human|body|one)\\b");
     private static final Pattern RANG_BANK = Pattern.compile(
         "\\b(i|i've|we|we've)( have)?( already| just)* (rung|rang|called|phoned|spoken to|spoke to) (my|the) (real )?bank\\b");
     private static final Pattern NOTHING_GONE = Pattern.compile(
-        "^(oh )?(no|nope|nah|nothing|never)\\b|^not (yet|at all|a)\\b|^(i|we)( have| did|'ve)? ?(haven't|didn't|not|never)( (sent|send|given|give|paid|pay|told|tell|done|do|yet)\\b|\\W*$)");
+        "^(oh )?(no|nope|nah|naw|nothing|never)\\b|^not (yet|at all|a)\\b|^(i|we)( have| did|'ve)? ?(haven't|didn't|not|never)( (sent|send|given|give|paid|pay|told|tell|done|do|yet)\\b|\\W*$)");
     private static final Pattern BUT = Pattern.compile("\\bbut\\b|\\bi (gave|told|sent|paid|let|clicked|pressed)\\b");
     private static final Pattern CANCEL = Pattern.compile(
-        "^(no|nope|nah|stop|cancel)\\b|don't (know|want|have|bother)|can't (find|remember)|forget it|never mind|leave it|rather not");
+        "^((oh|actually|sorry|wait)\\W+)*(no|nope|nah|naw|stop|cancel)\\b|don't (know|want|have|bother|text|send|ring|call)|can't (find|remember)"
+        + "|forget it|never mind|leave it|rather not|changed my mind|all i('ve| have)\\b");
+
+    private static final Pattern YES_OR_NO_FIRST = Pattern.compile("^(yes|yeah|yep|aye|no|nope|nah|naw|i have|i did)\\b");
 
     private enum Waiting { STORY, WHAT_THEY_WANTED, HARM, WANTS_TEXT, NAME, NUMBER, NUMBER_CHECK, WANTS_RING }
 
@@ -70,9 +75,9 @@ public class Agent {
 
     public Reply hear(String said) {
         String clean = Speech.clean(said);
-        boolean secret = Speech.readsOutSecret(clean)
-            && (waiting != Waiting.NUMBER || Speech.mentionsSecret(clean));
-        boolean number = !Speech.digitRuns(clean).isEmpty() && (waiting == Waiting.NAME || waiting == Waiting.NUMBER);
+        boolean aboutNumber = waiting == Waiting.NUMBER || waiting == Waiting.NUMBER_CHECK;
+        boolean secret = Speech.readsOutSecret(clean) && (!aboutNumber || Speech.mentionsSecret(clean));
+        boolean number = !Speech.digitRuns(clean).isEmpty() && (waiting == Waiting.NAME || aboutNumber);
         transcript.add("Caller: " + (secret || number ? "[removed]" : said));
 
         Reply reply = answer(said, clean, secret);
@@ -154,6 +159,10 @@ public class Agent {
     }
 
     private Reply hearHarm(String clean) {
+        // Some people only get to the story now.
+        if (nextStep.equals(UNKNOWN) && !YES_OR_NO_FIRST.matcher(clean).find() && ScamType.of(clean).isPresent()) {
+            return hearStory(clean);
+        }
         Speech.Answer answer = Speech.yesOrNo(clean);
         if (answer == Speech.Answer.YES) {
             return urgent("");
@@ -225,10 +234,17 @@ public class Agent {
         if (CANCEL.matcher(clean).find() || ++misses >= 3) {
             return noText();
         }
-        return say("Sorry, I didn't catch a full mobile number. Please say it slowly, starting with zero seven.");
+        return say(Speech.landline(clean)
+            ? "That sounds like a landline, and I can only use a UK mobile number. Do you have one for them?"
+            : "Sorry, I didn't catch a full mobile number. Please say it slowly, starting with zero seven.");
     }
 
     private Reply hearNumberCheck(String clean) {
+        Optional<String> corrected = Speech.mobile(clean).filter(number -> !number.equals(mobile));
+        if (corrected.isPresent()) {
+            mobile = corrected.get();
+            return ++misses < 3 ? say(currentQuestion()) : noText();
+        }
         Speech.Answer answer = Speech.yesOrNo(clean);
         if (answer == Speech.Answer.YES) {
             // If money has gone, the caller must ring the bank now, so don't keep them on this line.

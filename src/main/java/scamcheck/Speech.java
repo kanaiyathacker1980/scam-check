@@ -10,13 +10,13 @@ import java.util.regex.Pattern;
 /** Makes sense of transcribed speech: yes or no, spoken numbers, and secrets being read out. */
 final class Speech {
 
-    private static final Pattern FILLER = Pattern.compile("^((well|um|uh|er|erm|so|and)\\b[ ,.]*)+");
+    private static final Pattern FILLER = Pattern.compile("^((well|um|uh|er|erm|so|and|(yeah|yes)[ ,]+so)\\b[ ,.]*)+");
     private static final Pattern UNSURE = Pattern.compile("\\b(don't know|not sure|might|maybe|perhaps|can't remember)\\b");
     private static final Pattern FIRM_YES = Pattern.compile(
         "\\b(yes|yeah|yep|aye|i have(?! (not|to)\\b)|i did(?! not\\b)|afraid so|i think so)\\b");
     private static final Pattern SOFT_YES = Pattern.compile("\\b(sure|ok|okay|please|correct|that's right|it is|go on|unfortunately)\\b");
     private static final Pattern NO = Pattern.compile(
-        "\\b(no|nope|nah|not|nothing|never|don't|didn't|haven't|won't|can't|isn't|wrong)\\b");
+        "\\b(no|nope|nah|naw|not|nothing|never|don't|didn't|haven't|won't|can't|isn't|wrong)\\b");
 
     private static final Pattern MONEY = Pattern.compile(
         "£\\s?[\\d,.]+|\\b[\\d,.]+\\s*(pounds|quid|pence|thousand|hundred|euros|dollars|k)\\b");
@@ -25,8 +25,12 @@ final class Speech {
     private static final Pattern PASSWORD_READ_OUT = Pattern.compile(
         "\\bmy (pin|password|passcode)( number)? is (?!(not|out|wrong|old|expired|at|no|being|been|safe|compromised)\\b)\\S+");
     private static final Pattern NOT_A_NAME = Pattern.compile(
-        "(?i)^(what|why|who|how|when|where|sorry|pardon|hello|yes|ok|okay|i|it|the|you|do|can|is|are|my|they|he|she|her|his|their|number)\\b");
+        "(?i)^(actually|wait|hang on|no|nope|nah|naw|yep|yeah|aye|don't|don’t|please|thanks|thank|what|why|who|how|when|where|sorry|pardon|hello|yes|ok|okay|i|it|the|you|do|can|is|are|my|they|he|she|her|his|their|number)\\b");
     private static final Pattern YEAR = Pattern.compile("(19|20)\\d\\d");
+
+    /** "Nine hundred one two three" in a phone number means 900123. */
+    private static final Pattern HUNDRED = Pattern.compile(
+        "\\b(one|two|three|four|five|six|seven|eight|nine|[1-9]) hundred( and)?\\b");
 
     private static final Map<String, String> DIGITS = Map.ofEntries(
         Map.entry("oh", "0"), Map.entry("o", "0"), Map.entry("zero", "0"), Map.entry("nought", "0"),
@@ -85,10 +89,14 @@ final class Speech {
 
     /** A UK mobile number as 07 and nine digits, if that is what was said. */
     static Optional<String> mobile(String clean) {
-        return digitRuns(clean).stream()
+        return digitRuns(HUNDRED.matcher(clean).replaceAll("$1 zero zero")).stream()
             .map(run -> run.startsWith("447") ? "0" + run.substring(2) : run)
             .filter(run -> run.matches("07\\d{9}"))
             .findFirst();
+    }
+
+    static boolean landline(String clean) {
+        return digitRuns(clean).stream().anyMatch(run -> run.matches("0[1238]\\d{8,9}"));
     }
 
     /** Joins neighbouring digits, spoken or written: "oh double seven 12" becomes "07712". */

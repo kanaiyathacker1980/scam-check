@@ -342,7 +342,7 @@ class AgentTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"Pardon?", "Can you repeat that", "What did you say", "Sorry, I didn't catch that", ""})
+    @ValueSource(strings = {"Pardon?", "Can you repeat that", "What did you say", "Sorry, I didn't catch that", "I don't understand", "What do you mean?", ""})
     void repeatsItself(String said) {
         assertThat(agent.hear(said).text()).isEqualTo(Agent.GREETING);
 
@@ -466,6 +466,183 @@ class AgentTest {
         "Give them your card.", "It's not a scam."})
     void dropsModelWordsThatCouldMislead(String words) {
         assertThat(new StoryReader.Reading(null, false, words).kindWords()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "Oh god, they've taken everything",
+        "My savings, all of it, it's gone",
+        "I've lost all my savings",
+        "They've cleaned me out",
+        "He stole the lot",
+        "They've taken nearly everything",
+        "They've had four grand off me",
+        "They emptied it, every penny",
+        "I topped up fifty pounds"
+    })
+    void hearsThatEverythingHasGone(String said) {
+        assertThat(agent.hear(said).text()).contains("159").contains("right now");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "He's gone now",
+        "I haven't lost anything",
+        "I haven't lost my savings",
+        "There's no money missing",
+        "I topped up my phone",
+        "They want me to top up first",
+        "I nearly lost everything",
+        "I'm waiting for something I ordered and it hasn't arrived",
+        "My son will go mad, he won't let me forget it",
+        "The text has gone, I deleted it"
+    })
+    void goneDoesNotAlwaysMeanMoney(String said) {
+        assertThat(agent.hear(said).text()).doesNotContain("right now");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "They sent me too much money by mistake and want it back | paid by mistake",
+        "They overpaid me and want the difference | paid by mistake",
+        "A lady from the council says I am due a tax refund | refund",
+        "Amazon rang saying my account was charged | charge"
+    })
+    void namesMoreScams(String said, String expected) {
+        assertThat(agent.hear(said).text()).containsIgnoringCase(expected).contains("Have you sent any money");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "He said he will kill me if I don't pay",
+        "They're threatening to hurt my family",
+        "He says he'll come round and beat me up"
+    })
+    void sendsThemTo999WhenTheyAreThreatened(String said) {
+        assertThat(agent.hear(said).text()).contains("999");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "They are in my computer right now moving the mouse | control",
+        "He said he'll send my pictures to everyone if I don't pay | pictures",
+        "He said I'd won something and need to pay a fee | prize",
+        "Someone offered to move my pension to get a better return | invest",
+        "Octopus said I'm owed a refund | refund"
+    })
+    void namesScamsFromDifficultCalls(String said, String expected) {
+        assertThat(agent.hear(said).text()).containsIgnoringCase(expected).contains("Have you sent any money");
+    }
+
+    @Test
+    void goodsThatNeverCameMeanMoneyHasGone() {
+        assertThat(agent.hear("I bought concert tickets online and they never came").text()).contains("right now");
+    }
+
+    @Test
+    void understandsAScottishNo() {
+        agent.hear("The bank phoned me");
+
+        assertThat(agent.hear("Naw").text()).contains("Good, you did the right thing");
+    }
+
+    @Test
+    void doesNotTakeYepAsAName() {
+        askForAText();
+
+        assertThat(agent.hear("Yep").text()).contains("What is your first name");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Hello? Hello?", "Can you hear me?", "Are you still there?"})
+    void repeatsItselfWhenTheLineIsBad(String said) {
+        String asked = agent.hear("Someone rang from my bank").text();
+
+        assertThat(agent.hear(said).text()).isEqualTo(asked);
+    }
+
+    @Test
+    void doesNotMissAStoryThatStartsWithCanYouHearMe() {
+        assertThat(agent.hear("Can you hear me? A man rang from my bank").text()).contains("Have you sent any money");
+    }
+
+    @Test
+    void yeahSoIsNotAYes() {
+        agent.hear("Something odd happened");
+        agent.hear("Not sure");
+
+        assertThat(agent.hear("Yeah, so basically this bloke rang").text()).contains("yes or no");
+    }
+
+    @Test
+    void listensWhenTheStoryComesLate() {
+        agent.hear("What's the weather like?");
+        agent.hear("Can you order me a pizza?");
+
+        assertThat(agent.hear("Ok fine, the police said a courier will collect my card").text())
+            .contains("never send someone to collect").contains("Have you sent any money");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Actually no, don't text them", "I've changed my mind", "Please don't ring them"})
+    void doesNotTakeAChangeOfMindAsAName(String said) {
+        askForAText();
+
+        assertThat(agent.hear(said).text()).contains("I won't send a text");
+        assertThat(texts.sent).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "Oh double seven double oh nine hundred one two three",
+        "07700 nine hundred and one two three"
+    })
+    void understandsHundredsInAPhoneNumber(String said) {
+        askForAText();
+        agent.hear("Tom");
+
+        assertThat(agent.hear(said).text()).contains("0 7 7 0 0, 9 0 0, 1 2 3");
+    }
+
+    @Test
+    void takesACorrectedNumberStraightAway() {
+        askForAText();
+        agent.hear("Ali");
+        agent.hear("07700 900111");
+
+        assertThat(agent.hear("No, it's 07700 900222").text()).contains("0 7 7 0 0, 9 0 0, 2 2 2").contains("Is that right?");
+        assertThat(texts.sent).isEmpty();
+        assertThat(String.join(" ", agent.transcript())).doesNotContain("900222").doesNotContain("9 0 0");
+    }
+
+    @Test
+    void aSpokenCorrectionIsNotASecret() {
+        reachNumberCheck();
+
+        assertThat(agent.hear("No, it's 07700 nine hundred two two two").text()).doesNotContain("Please stop").contains("2 2 2");
+    }
+
+    @Test
+    void aYesWithADifferentNumberIsNotAYes() {
+        reachNumberCheck();
+
+        assertThat(agent.hear("Yes, it's 07700 900222").text()).contains("2 2 2").contains("Is that right?");
+        assertThat(texts.sent).isEmpty();
+    }
+
+    @Test
+    void explainsThatItNeedsAMobile() {
+        askForAText();
+        agent.hear("Ali");
+
+        assertThat(agent.hear("0131 496 0123").text()).contains("landline");
+        assertThat(agent.hear("That's all I have").text()).contains("I won't send a text");
+    }
+
+    private void askForAText() {
+        agent.hear("I had a text about a parcel");
+        agent.hear("No");
+        agent.hear("Yes please");
     }
 
     private static void reachNumberCheck(Agent agent) {

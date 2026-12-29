@@ -8,7 +8,7 @@ final class Harm {
 
     private static final Pattern CLAUSE = Pattern.compile("[.,;!?]|\\b(?:but|and|then|so)\\b");
     private static final Pattern MONEY = Pattern.compile(
-        "\\b(sent|paid|transferred)\\b|\\bmoved\\b(?=.*(money|savings|£|pounds|\\bit\\b))");
+        "\\b(sent|paid|transferred|topped up(?! my (phone|mobile)))\\b|\\bmoved\\b(?=.*(money|savings|£|pounds|\\bit\\b))");
     private static final Pattern DETAILS = Pattern.compile(
         "\\b(gave|given|told|read|shared|entered|typed|put)\\b(?=.*\\b(code|pin|passcode|password|card|details|account|numbers?)\\b)"
         + "|\\bread (it|them|that) (out|back|to)\\b|\\bgave (him|her|them) (it|that|one)\\b");
@@ -19,10 +19,16 @@ final class Harm {
     private static final Pattern MONEY_GONE = Pattern.compile(
         "\\b(took|taken|gone|missing|stolen|stole|disappeared)\\b.*\\b(account|savings|money)\\b"
         + "|\\b(savings|money|pounds)\\b.*\\b(gone|missing|taken|stolen|disappeared)\\b"
-        + "|\\bemptied\\b.*\\baccount\\b"
+        + "|\\b(took|taken|stole|stolen|lost) (nearly |almost )?(everything|the lot|all of it|(all )?my (life )?savings)\\b"
+        + "|\\bcleaned (me|us) out\\b"
+        + "|\\bemptied (it|my|our)\\b|\\bemptied\\b.*\\baccount\\b"
+        + "|\\bhad\\b.*\\b(pounds|quid|grand|thousand|hundred) off (me|us)\\b"
         + "|\\b(they've|he's|she's|they have|he has|she has) got my\\b.*\\b(card|details|pin|password|code|money)\\b"
         + "|\\b(got|made|tricked) (me|us) (to pay|to send|to transfer|pay|send|transfer|into (paying|sending|transferring))\\b");
-    private static final Pattern NOTHING_GONE = Pattern.compile("\\b(no|not|nothing|hasn't|haven't|never)\\b");
+    private static final Pattern GONE_ACROSS_COMMAS = Pattern.compile(
+        "(?<!\\bno )(?<!\\bnone of my )\\b(savings|money)\\b(\\W+(all|of|it|it's|every|penny|the|lot))*\\W+(gone|missing|taken|stolen)\\b"
+        + "|\\b(bought|ordered|paid)\\b.*\\bnever (came|arrived|turned up|showed up)\\b");
+    private static final Pattern NOTHING_GONE = Pattern.compile("\\b(no|not|nothing|hasn't|haven't|never)\\b|\\b(nearly|almost|could have|could've|would have|would've) (lost|taken|took|stolen)\\b");
 
     private static final Pattern CALLER = Pattern.compile("\\b(i|i've|we|we've|my (wife|husband|mum|dad|mother|father))\\b");
     private static final Pattern SOMEONE_ELSE = Pattern.compile(
@@ -36,6 +42,10 @@ final class Harm {
     }
 
     static boolean alreadyDone(String clean) {
+        // "My savings, all of it, it's gone" only makes sense as a whole.
+        if (GONE_ACROSS_COMMAS.matcher(clean).find()) {
+            return true;
+        }
         boolean callerDidIt = true;
         for (String clause : CLAUSE.split(clean)) {
             if (MONEY_GONE.matcher(clause).find() && !NOTHING_GONE.matcher(clause).find()) {
