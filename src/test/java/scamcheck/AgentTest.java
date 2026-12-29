@@ -288,7 +288,24 @@ class AgentTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"What?", "Why do you need that", "Sorry?"})
+    @ValueSource(strings = {"Her number is 07700 900123", "Sarah's number is 07700 900123", "oh double seven double oh nine oh oh one two three"})
+    void keepsANumberGivenBeforeTheName(String said) {
+        agent.hear("My bank said move my money to a safe account");
+        agent.hear("No");
+        agent.hear("Yes, please tell my daughter");
+
+        assertThat(agent.hear(said).text()).contains("your first name").doesNotContain("Thank you, ");
+        assertThat(agent.transcript()).noneMatch(line -> line.contains("900123") || line.contains("double"));
+        assertThat(agent.hear("Margaret").text()).contains("0 7 7 0 0, 9 0 0, 1 2 3");
+
+        agent.hear("Yes");
+
+        assertThat(texts.sent).hasSize(1);
+        assertThat(texts.sent.getFirst()).startsWith("07700900123:").contains("Margaret");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"What?", "Why do you need that", "Sorry?", "Her number is 0770", "She's called Sarah", "Number?"})
     void doesNotTakeAQuestionAsAName(String said) {
         agent.hear("My bank said move my money to a safe account");
         agent.hear("No");

@@ -25,7 +25,7 @@ final class Speech {
     private static final Pattern PASSWORD_READ_OUT = Pattern.compile(
         "\\bmy (pin|password|passcode)( number)? is (?!(not|out|wrong|old|expired|at|no|being|been|safe|compromised)\\b)\\S+");
     private static final Pattern NOT_A_NAME = Pattern.compile(
-        "(?i)^(what|why|who|how|when|where|sorry|pardon|hello|yes|ok|okay|i|it|the|you|do|can|is|are|my|they|he|she)\\b");
+        "(?i)^(what|why|who|how|when|where|sorry|pardon|hello|yes|ok|okay|i|it|the|you|do|can|is|are|my|they|he|she|her|his|their|number)\\b");
     private static final Pattern YEAR = Pattern.compile("(19|20)\\d\\d");
 
     private static final Map<String, String> DIGITS = Map.ofEntries(

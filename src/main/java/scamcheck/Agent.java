@@ -2,6 +2,7 @@ package scamcheck;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /** One phone call. Not thread-safe: each call has its own agent. */
@@ -71,7 +72,7 @@ public class Agent {
         String clean = Speech.clean(said);
         boolean secret = Speech.readsOutSecret(clean)
             && (waiting != Waiting.NUMBER || Speech.mentionsSecret(clean));
-        boolean number = !Speech.digitRuns(clean).isEmpty() && waiting == Waiting.NUMBER;
+        boolean number = !Speech.digitRuns(clean).isEmpty() && (waiting == Waiting.NAME || waiting == Waiting.NUMBER);
         transcript.add("Caller: " + (secret || number ? "[removed]" : said));
 
         Reply reply = answer(said, clean, secret);
@@ -197,9 +198,19 @@ public class Agent {
         if (CANCEL.matcher(clean).find()) {
             return noText();
         }
+        // Some people give the number first. A name said with it could be either person's, so ask for the caller's.
+        Optional<String> early = Speech.mobile(clean);
+        if (early.isPresent()) {
+            mobile = early.get();
+            return ++misses < 3 ? say("I've got that number, thank you. " + currentQuestion()) : noText();
+        }
         name = Speech.firstName(said).orElse(null);
         if (name == null) {
             return ++misses < 3 ? say("Sorry, I didn't catch that. " + currentQuestion()) : noText();
+        }
+        if (mobile != null) {
+            moveTo(Waiting.NUMBER_CHECK);
+            return say("Thank you, " + name + ". " + currentQuestion());
         }
         moveTo(Waiting.NUMBER);
         return say("Thank you, " + name + ". " + NUMBER_QUESTION);
