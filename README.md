@@ -18,7 +18,7 @@ mvn package
 java -jar target/scam-check-0.1.0.jar    # then open http://127.0.0.1:8095
 ```
 
-You type what a caller would say. No call is made and no text is sent.
+Press **Talk** to have the conversation out loud, or type what a caller would say. No call is made and no text is sent. Talking works in browsers that can recognise speech, such as Chrome, and uses the browser's own speech service, which may send the sound to its maker.
 
 ## Run it on a real phone line
 Twilio Conversation Relay carries the call. Point your Twilio number's voice webhook at `https://your-address/voice` and set:

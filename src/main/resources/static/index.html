@@ -18,24 +18,99 @@
   input { flex: 1; min-width: 0; font: inherit; padding: 12px; border: 1px solid #6b7a78; border-radius: 8px; }
   button { font: inherit; padding: 12px 18px; border: 0; border-radius: 8px; background: #1f5f5b; color: #fff; cursor: pointer; }
   button:disabled, input:disabled { opacity: .5; cursor: default; }
+  #talk { margin: 12px 8px 0 0; }
   #again { margin-top: 12px; background: #fff; color: #1f5f5b; border: 1px solid #1f5f5b; }
+  #status { margin: 12px 0 0; min-height: 1.5em; }
   :focus-visible { outline: 3px solid #d97706; outline-offset: 2px; }
 </style>
 </head>
 <body>
 <main>
   <h1>Scam Check</h1>
-  <p class="note">Practice call. Type what a caller would say. No real call is made and no text is sent.</p>
+  <p class="note">Practice call. Talk or type as if you were the caller. No real call is made and no text is sent.</p>
   <ul id="call" aria-live="polite"></ul>
   <form id="form">
     <input id="said" autocomplete="off" aria-label="What the caller says" placeholder="My bank rang and said…">
     <button id="say">Say</button>
   </form>
-  <button id="again" type="button">Start a new call</button>
+  <button id="talk" type="button">Talk</button><button id="again" type="button">Start a new call</button>
+  <p id="status" role="status"></p>
+  <p class="note" id="privacy">Talking uses your browser's own speech service, which may send the sound to its maker (Google, for Chrome) to turn it into words. Use a made-up story, and never say a real PIN, password or card number.</p>
 </main>
 <script>
   const call = document.getElementById('call'), said = document.getElementById('said'), say = document.getElementById('say');
-  let id;
+  const talk = document.getElementById('talk'), status = document.getElementById('status');
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const PAUSE = 1800; // long enough for a breath in the middle of a phone number
+  let id, lastLine = '', voice = false, speaking = null, ears = null;
+
+  function show(label, message) { talk.textContent = label; status.textContent = message; }
+  function quiet() {
+    const wasListening = ears;
+    speaking = ears = null;
+    speechSynthesis.cancel();
+    if (wasListening) wasListening.abort();
+  }
+  function voiceOff(message) {
+    quiet();
+    voice = false;
+    talk.disabled = said.disabled;
+    call.setAttribute('aria-live', 'polite');
+    show('Talk', message);
+  }
+  function speak(text) {
+    quiet();
+    const line = speaking = new SpeechSynthesisUtterance(text);
+    line.lang = 'en-GB';
+    line.voice = speechSynthesis.getVoices().find(v => v.lang === 'en-GB') || null;
+    line.onend = () => { if (speaking === line) { speaking = null; listen(); } };
+    line.onerror = () => { if (speaking === line) voiceOff('The voice did not play. You can read and type instead.'); };
+    show(said.disabled ? 'Stop the voice' : 'Speak now', 'Scam Check is speaking.');
+    speechSynthesis.speak(line);
+  }
+  function listen() {
+    if (said.disabled) return voiceOff('');
+    const mine = ears = new Recognition();
+    let problem = '', timer;
+    mine.lang = 'en-GB';
+    mine.continuous = mine.interimResults = true;
+    mine.onresult = event => {
+      if (ears !== mine) return;
+      said.value = Array.from(event.results, r => r[0].transcript.trim()).join(' ');
+      clearTimeout(timer);
+      timer = setTimeout(() => mine.stop(), PAUSE);
+    };
+    mine.onerror = event => { problem = event.error; };
+    mine.onend = () => {
+      clearTimeout(timer);
+      if (ears !== mine) return;
+      ears = null;
+      if (said.value.trim()) return form.requestSubmit();
+      voiceOff(problem === 'not-allowed' ? 'The microphone is blocked. Allow it in your browser, or type instead.'
+        : problem && problem !== 'no-speech' ? 'Your browser could not turn speech into words (' + problem + '). You can type instead.'
+        : 'I did not hear anything. Press Talk to try again, or type.');
+    };
+    said.value = '';
+    show('Stop listening', 'Listening. Speak, then pause.');
+    mine.start();
+  }
+  talk.addEventListener('click', () => {
+    if (ears) return voiceOff('');
+    if (speaking) { quiet(); return listen(); }
+    voice = true;
+    call.setAttribute('aria-live', 'off'); // so a screen reader does not talk over the voice
+    speak(lastLine);
+  });
+  if (!Recognition || !window.speechSynthesis) {
+    talk.hidden = true;
+    document.getElementById('privacy').textContent = 'This browser cannot listen, so please type.';
+  }
+
+  function agentSays(text) {
+    lastLine = text;
+    add('agent', text);
+    if (voice) speak(text);
+  }
   function add(who, text) {
     const line = document.createElement('li');
     line.className = who;
@@ -43,36 +118,51 @@
     call.append(line);
     line.scrollIntoView({ block: 'nearest' });
   }
-  function open(on) { said.disabled = say.disabled = !on; if (on) said.focus(); }
+  function open(on) { said.disabled = say.disabled = !on; if (on && !voice) said.focus(); }
   async function post(url, body) {
     const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (!response.ok) throw new Error('HTTP ' + response.status);
     return response.json();
   }
   async function start() {
+    if (voice) quiet();
+    id = undefined;
     call.replaceChildren();
+    talk.disabled = true;
     open(false);
     try {
       const started = await post('/practice', {});
       id = started.id;
-      add('agent', started.text);
+      talk.disabled = false;
       open(true);
-    } catch (e) { add('info', 'Could not start the call. Is the program still running? (' + e.message + ')'); }
+      agentSays(started.text);
+    } catch (e) { add('info', 'Could not start the call. Is the program still running? (' + e.message + ')'); if (voice) voiceOff(''); }
   }
-  document.getElementById('form').addEventListener('submit', async event => {
+  const form = document.getElementById('form');
+  form.addEventListener('submit', async event => {
     event.preventDefault();
     const text = said.value.trim();
     if (!text) return;
+    const mine = id;
+    if (voice) { quiet(); show('Talk', 'One moment.'); }
+    talk.disabled = true;
     add('caller', text);
     said.value = '';
     open(false);
     try {
       const answer = await post('/practice/' + id, { text });
-      add('agent', answer.text);
+      if (id !== mine) return; // a new call was started while waiting
+      talk.disabled = answer.end && !voice;
+      if (!answer.end) open(true);
+      agentSays(answer.text);
       if (answer.textNotSent) add('info', 'Practice only, so this text was not sent. ' + answer.textNotSent);
       if (answer.notRung) add('info', 'Practice only, so ' + answer.notRung + ' was not rung. On a real call they would press 1 to join you.');
-      if (answer.end) add('info', 'The call has ended.'); else open(true);
-    } catch (e) { add('info', 'Something went wrong (' + e.message + '). Start a new call.'); }
+      if (answer.end) add('info', 'The call has ended.');
+    } catch (e) {
+      if (id !== mine) return;
+      if (voice) voiceOff('');
+      add('info', 'Something went wrong (' + e.message + '). Start a new call.');
+    }
   });
   document.getElementById('again').addEventListener('click', start);
   start();

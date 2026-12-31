@@ -18,6 +18,8 @@
 
 `StoryReader` asks an AI model (Nebius Token Factory) what kind of scam a story sounds like. If it is slow, broken or switched off, the fixed rules carry on alone. Anything that sounds like a secret, or has a long number in it, is never sent to it.
 
+The practice page can speak and listen using the browser's own speech service. It is for trying the conversation only: the phone line does not use it.
+
 `VoiceController` answers Twilio's web requests and `RelayHandler` holds the live conversation over Conversation Relay.
 
 **Bringing the family in:** once the number is confirmed, the caller can choose to have that person rung and joined to the call. The person hears who is calling and must press 1, so an answering machine never joins. If nobody joins, they get the text instead. If money has already gone, the call is not offered, because ringing the bank comes first.
